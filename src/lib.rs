@@ -1,3 +1,5 @@
+#[cfg(feature = "previews")]
+pub mod previews;
 use rayon::ThreadPoolBuilder;
 use rayon::prelude::*;
 use rimage::codecs::avif::{AvifEncoder, AvifOptions};

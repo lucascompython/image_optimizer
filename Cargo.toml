@@ -14,19 +14,30 @@ required-features = ["cli"]
 
 [features]
 default = []
+previews = ["zune-imageprocs/exif"]
 cli = ["clap", "mimalloc"]
 
 [dependencies]
 # CLI
 mimalloc = { version = "0.1", features = ["v3"], optional = true }
-clap = { version = "4.5", features = ["derive"], optional = true }
+clap = { version = "4.6", features = ["derive"], optional = true }
 
-rimage = { git = "https://github.com/SalOne22/rimage", branch = "main", default-features = false, features = ["avif", "resize", "threads"] }
-zune-image = { version = "0.5", default-features = false, features = ["simd", "threads", "jpeg", "png", "metadata"] }
+rimage = { git = "https://github.com/SalOne22/rimage", branch = "main", default-features = false, features = [
+    "avif",
+    "resize",
+    "threads",
+] }
+zune-image = { version = "0.5", default-features = false, features = [
+    "simd",
+    "threads",
+    "jpeg",
+    "png",
+    "metadata",
+] }
 zune-imageprocs = "0.5"
 zune-core = "0.5"
 rayon = "1"
-rapidhash = { version = "4.4", features = ["nightly", "unsafe", "rng"] }
+rapidhash = { version = "4.5", features = ["nightly", "unsafe", "rng"] }
 
 [profile.release]
 lto = true
