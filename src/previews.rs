@@ -16,6 +16,33 @@ pub fn jpeg_previews(
     options: ProcessingOptions,
     thumbnail_width: usize,
 ) -> Result<Previews, ProcessingError> {
+    encode_pair(jpeg, watermark, options, thumbnail_width, None)
+}
+
+/// Use longest-edge bounds for both sizes, including portrait photos after EXIF rotation.
+pub fn bounded_jpeg_previews(
+    jpeg: &[u8],
+    watermark: &Watermark,
+    options: ProcessingOptions,
+    thumbnail_edge: usize,
+    quality: u8,
+) -> Result<Previews, ProcessingError> {
+    encode_pair(
+        jpeg,
+        watermark,
+        options,
+        thumbnail_edge,
+        Some(quality.clamp(1, 100)),
+    )
+}
+
+fn encode_pair(
+    jpeg: &[u8],
+    watermark: &Watermark,
+    options: ProcessingOptions,
+    thumbnail_width: usize,
+    bounded_quality: Option<u8>,
+) -> Result<Previews, ProcessingError> {
     let limits = DecoderOptions::default()
         .set_max_width(12000)
         .set_max_height(12000);
@@ -38,8 +65,16 @@ pub fn jpeg_previews(
             .map_err(|_| ProcessingError::Resize)
     };
     let (w, h) = photo.dimensions();
-    let width = w.min(options.target_width.max(1));
-    let height = (h * width / w).max(1);
+    let size = |w: usize, h: usize, limit: usize| {
+        let span = if bounded_quality.is_some() {
+            w.max(h)
+        } else {
+            w
+        };
+        let target = limit.clamp(1, span);
+        ((w * target / span).max(1), (h * target / span).max(1))
+    };
+    let (width, height) = size(w, h, options.target_width);
     resize(&mut photo, width, height)?;
     photo
         .convert_color(ColorSpace::RGBA)
@@ -66,17 +101,21 @@ pub fn jpeg_previews(
         .map_err(|_| ProcessingError::ColorConversion)?;
     let encode = |img: &Image| {
         let mut bytes = Vec::new();
-        AvifEncoder::new_with_options(AvifOptions {
+        let mut settings = AvifOptions {
             speed: options.avif_speed.clamp(1, 10),
             ..Default::default()
-        })
-        .encode(img, &mut bytes)
-        .map_err(|_| ProcessingError::Encode)?;
+        };
+        if let Some(q) = bounded_quality {
+            settings.quality = f32::from(q);
+        }
+        AvifEncoder::new_with_options(settings)
+            .encode(img, &mut bytes)
+            .map_err(|_| ProcessingError::Encode)?;
         Ok::<_, ProcessingError>(bytes)
     };
     let preview = encode(&photo)?;
-    let tw = thumbnail_width.clamp(1, width);
-    resize(&mut photo, tw, (height * tw / width).max(1))?;
+    let (tw, th) = size(width, height, thumbnail_width);
+    resize(&mut photo, tw, th)?;
     Ok(Previews {
         width,
         height,
