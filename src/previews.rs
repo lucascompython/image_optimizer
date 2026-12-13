@@ -16,7 +16,7 @@ pub fn jpeg_previews(
     options: ProcessingOptions,
     thumbnail_width: usize,
 ) -> Result<Previews, ProcessingError> {
-    encode_pair(jpeg, watermark, options, thumbnail_width, None)
+    encode_pair(jpeg, watermark, options, thumbnail_width, None, 0.5)
 }
 
 /// Use longest-edge bounds for both sizes, including portrait photos after EXIF rotation.
@@ -27,12 +27,25 @@ pub fn bounded_jpeg_previews(
     thumbnail_edge: usize,
     quality: u8,
 ) -> Result<Previews, ProcessingError> {
+    bounded_jpeg_previews_at(jpeg, watermark, options, thumbnail_edge, quality, 0.5)
+}
+
+/// Position the logo center at a fraction of the oriented image height from the top.
+pub fn bounded_jpeg_previews_at(
+    jpeg: &[u8],
+    watermark: &Watermark,
+    options: ProcessingOptions,
+    thumbnail_edge: usize,
+    quality: u8,
+    center_y: f64,
+) -> Result<Previews, ProcessingError> {
     encode_pair(
         jpeg,
         watermark,
         options,
         thumbnail_edge,
         Some(quality.clamp(1, 100)),
+        center_y,
     )
 }
 
@@ -42,6 +55,7 @@ fn encode_pair(
     options: ProcessingOptions,
     thumbnail_width: usize,
     bounded_quality: Option<u8>,
+    center_y: f64,
 ) -> Result<Previews, ProcessingError> {
     let limits = DecoderOptions::default()
         .set_max_width(12000)
@@ -89,13 +103,11 @@ fn encode_pair(
         ((lh as f64 * scale) as usize).max(1),
     );
     resize(&mut logo, lw, lh)?;
-    Composite::new(
-        &logo,
-        CompositeMethod::Over,
-        ((width - lw) / 2, (height - lh) / 2),
-    )
-    .execute(&mut photo)
-    .map_err(|_| ProcessingError::Watermark)?;
+    let top =
+        (height as f64 * center_y - lh as f64 / 2.0).clamp(0.0, (height - lh) as f64) as usize;
+    Composite::new(&logo, CompositeMethod::Over, ((width - lw) / 2, top))
+        .execute(&mut photo)
+        .map_err(|_| ProcessingError::Watermark)?;
     photo
         .convert_color(ColorSpace::RGB)
         .map_err(|_| ProcessingError::ColorConversion)?;
